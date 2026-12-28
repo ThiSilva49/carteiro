@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Carteiro</title>
+    <link rel="icon" href="icone.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="painel.css" />
+    <script type="module" src="painel.js"></script>
+  </head>
+  <body>
+    <header class="topo">
+      <h1>Carteiro</h1>
+      <nav>
+        <a href="docs">Documentação da API</a>
+        <button type="button" class="texto" id="sair" hidden>Sair</button>
+      </nav>
+    </header>
+
+    <main id="entrada" hidden>
+      <form id="form-chave">
+        <h2>Entrar no painel</h2>
+        <label>
+          Chave da API
+          <input id="chave" type="password" autocomplete="current-password" required />
+        </label>
+        <p class="ajuda">É o valor de CARTEIRO_CHAVE_API. Fica guardada só até você fechar esta aba.</p>
+        <p class="erro" id="erro-chave" role="alert"></p>
+        <button type="submit">Entrar</button>
+      </form>
+    </main>
+
+    <main id="painel" hidden>
+      <p class="erro" id="erro-painel" role="alert"></p>
+      <div class="colunas">
+        <section aria-labelledby="titulo-entregas">
+          <div class="titulo">
+            <h2 id="titulo-entregas">Entregas</h2>
+            <button type="button" class="secundario" id="demo" hidden>Enviar eventos de exemplo</button>
+          </div>
+          <div class="filtros" id="filtros" role="group" aria-label="Filtrar por situação"></div>
+          <p class="ajuda" id="de-primeira"></p>
+          <ul class="lista" id="entregas"></ul>
+        </section>
+
+        <section class="envelope" id="detalhe" aria-label="Rastreio da entrega" tabindex="-1"></section>
+      </div>
+
+      <section aria-labelledby="titulo-destinos">
+        <h2 id="titulo-destinos">Destinos</h2>
+        <ul class="lista" id="destinos"></ul>
+        <form id="form-destino">
+          <h3>Cadastrar destino</h3>
+          <div class="campos">
+            <label>Nome <input name="nome" maxlength="80" required /></label>
+            <label>Endereço <input name="url" type="url" placeholder="https://" required /></label>
+            <label>
+              Tipos de evento
+              <input name="tipos" placeholder="pedido.pago, pedido.enviado" />
+            </label>
+          </div>
+          <p class="ajuda">Deixe os tipos em branco para receber todos os eventos.</p>
+          <p class="erro" id="erro-destino" role="alert"></p>
+          <button type="submit">Cadastrar destino</button>
+        </form>
+        <div class="segredo" id="segredo" role="status" hidden>
+          <p>
+            Segredo de <strong id="segredo-nome"></strong>. Copie agora, porque ele não aparece de
+            novo. Quem recebe usa este valor para conferir a assinatura.
+          </p>
+          <code id="segredo-valor"></code>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
