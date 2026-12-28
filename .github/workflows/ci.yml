@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: carteiro
+          POSTGRES_PASSWORD: carteiro
+          POSTGRES_DB: carteiro_teste
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U carteiro"
+          --health-interval 2s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install --upgrade pip
+      - run: pip install -e . --group dev
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+
+  imagem:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sobe com Docker e confere se responde
+        run: |
+          docker compose up --build --detach
+          curl --fail --silent --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8000/saude
+      - if: failure()
+        run: docker compose logs

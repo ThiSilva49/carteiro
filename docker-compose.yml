@@ -1,0 +1,33 @@
+# Ambiente de demonstração, acessível só neste computador. Em produção, troque a
+# chave e as senhas e não ligue DEMO nem PERMITIR_REDE_INTERNA.
+services:
+  banco:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: carteiro
+      POSTGRES_PASSWORD: carteiro
+      POSTGRES_DB: carteiro
+    volumes:
+      - dados:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U carteiro
+      interval: 2s
+      retries: 15
+
+  carteiro:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      CARTEIRO_BANCO: postgresql://carteiro:carteiro@banco:5432/carteiro
+      CARTEIRO_CHAVE_API: chave-local
+      CARTEIRO_DEMO: "true"
+      CARTEIRO_PERMITIR_REDE_INTERNA: "true"
+      CARTEIRO_ESPERA_BASE_S: "3"
+      CARTEIRO_MAX_TENTATIVAS: "4"
+    depends_on:
+      banco:
+        condition: service_healthy
+
+volumes:
+  dados:
