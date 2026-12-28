@@ -1,5 +1,6 @@
 import asyncio
 import os
+import sys
 
 import httpx
 import pytest
@@ -12,6 +13,12 @@ from carteiro.entregador import Entregador
 BANCO = os.environ.get(
     "BANCO_TESTE", "postgresql://carteiro:carteiro@localhost:5432/carteiro_teste"
 )
+
+
+if sys.platform == "win32":
+    # O psycopg assíncrono não funciona no loop padrão do Windows.
+    def pytest_asyncio_loop_factories(config, item):
+        return {"selector": asyncio.SelectorEventLoop}
 
 
 @pytest.fixture

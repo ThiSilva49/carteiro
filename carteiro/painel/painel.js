@@ -216,6 +216,27 @@ function mostrarDestinos(destinos) {
       })
       botao.onclick = () =>
         executar(botao, () => chamar(`destinos/${d.id}`, 'PATCH', { ativo: !d.ativo }))
+      const segredo = el('button', {
+        type: 'button',
+        className: 'texto',
+        textContent: 'Trocar segredo',
+        atributos: { 'aria-label': `Trocar segredo de ${d.nome}`, 'data-id': `segredo-${d.id}` },
+      })
+      segredo.onclick = () =>
+        executar(segredo, async () =>
+          mostrarSegredo(await chamar(`destinos/${d.id}/segredo`, 'POST'), true),
+        )
+      let reenviar = null
+      if (d.falhas) {
+        reenviar = el('button', {
+          type: 'button',
+          className: 'texto',
+          textContent: `Reenviar ${plural(d.falhas, 'falha', 'falhas')}`,
+          atributos: { 'data-id': `reenviar-${d.id}` },
+        })
+        reenviar.onclick = () =>
+          executar(reenviar, () => chamar(`destinos/${d.id}/reenviar`, 'POST'))
+      }
       const tipos = d.tipos.length ? d.tipos.join(', ') : 'todos os eventos'
       return el(
         'li',
@@ -227,10 +248,18 @@ function mostrarDestinos(destinos) {
           d.ativo ? null : ' (pausado, as entregas esperam na fila)',
           el('small', { textContent: `${d.url}, recebe ${tipos}` }),
         ),
-        botao,
+        el('span', { className: 'acoes' }, reenviar, segredo, botao),
       )
     })
   })
+}
+
+function mostrarSegredo(destino, troca) {
+  $('segredo-nome').textContent = destino.nome
+  $('segredo-valor').textContent = destino.segredo
+  $('segredo-troca').hidden = !troca
+  $('segredo').hidden = false
+  $('segredo').scrollIntoView({ block: 'nearest' })
 }
 
 async function atualizar() {
@@ -315,9 +344,7 @@ $('form-destino').onsubmit = async (evento) => {
       tipos: tipos.split(/[\s,]+/).filter(Boolean),
     })
     form.reset()
-    $('segredo-nome').textContent = criado.nome
-    $('segredo-valor').textContent = criado.segredo
-    $('segredo').hidden = false
+    mostrarSegredo(criado, false)
     await atualizar()
   } catch (erro) {
     $('erro-destino').textContent = erro.message

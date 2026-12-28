@@ -39,7 +39,9 @@ set tentativas = e.tentativas + 1,
     proxima_em = now() + make_interval(secs => %(reserva)s)
 from escolhidas, destinos d, eventos v
 where e.id = escolhidas.id and d.id = e.destino_id and v.id = e.evento_id
-returning e.id, e.tentativas as numero, e.evento_id, d.url, d.segredo, v.corpo
+returning e.id, e.tentativas as numero, e.evento_id, d.url, v.corpo,
+  case when d.segredo_anterior_ate > now() then array[d.segredo, d.segredo_anterior]
+       else array[d.segredo] end as segredos
 """
 
 # O filtro por `tentativas` descarta o resultado de um envio que demorou tanto que a
@@ -64,7 +66,7 @@ class Reserva:
     numero: int
     evento_id: UUID
     url: str
-    segredo: str
+    segredos: list[str]
     corpo: str
 
 
@@ -181,7 +183,7 @@ class Entregador:
 
     async def _enviar(self, reserva: Reserva) -> Resultado:
         assinados = cabecalhos(
-            reserva.segredo, str(reserva.evento_id), int(time.time()), reserva.corpo
+            reserva.segredos, str(reserva.evento_id), int(time.time()), reserva.corpo
         )
         try:
             # O limite do httpx vale por operação; este vale para o envio inteiro.

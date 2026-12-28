@@ -13,6 +13,7 @@ from .banco import criar_pool, criar_tabelas
 from .config import Config
 from .demo import rotas_demo
 from .entregador import Entregador
+from .limpeza import limpar_sempre
 
 
 def criar_app(config: Config, *, com_entregador: bool = True) -> FastAPI:
@@ -21,11 +22,13 @@ def criar_app(config: Config, *, com_entregador: bool = True) -> FastAPI:
         async with criar_pool(config.banco) as pool:
             await criar_tabelas(pool)
             app.state.pool = pool
-            tarefa = None
+            tarefas = []
             if com_entregador:
-                tarefa = asyncio.create_task(Entregador(pool, config).rodar())
+                tarefas.append(asyncio.create_task(Entregador(pool, config).rodar()))
+                if config.guardar_dias:
+                    tarefas.append(asyncio.create_task(limpar_sempre(pool, config.guardar_dias)))
             yield
-            if tarefa:
+            for tarefa in tarefas:
                 tarefa.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await tarefa

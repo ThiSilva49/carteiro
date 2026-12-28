@@ -413,6 +413,12 @@ summary {
 
 /* Destinos */
 
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
 #form-destino {
   margin-top: 2rem;
 }
@@ -429,6 +435,12 @@ summary {
   margin-top: 0.5rem;
   user-select: all;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  li.item {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 30rem) {

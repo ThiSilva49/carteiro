@@ -57,10 +57,15 @@ class Destino(BaseModel):
     tipos: list[str]
     ativo: bool
     criado_em: datetime
+    falhas: int = Field(default=0, description="Entregas que falharam de vez")
 
 
 class DestinoCriado(Destino):
     segredo: str = Field(description="Aparece só nesta resposta. Guarde em quem recebe.")
+
+
+class ReenvioEmLote(BaseModel):
+    entregas: int = Field(description="Quantas voltaram para a fila")
 
 
 class NovoEvento(BaseModel):

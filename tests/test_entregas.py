@@ -1,8 +1,10 @@
 import asyncio
 
-from standardwebhooks import Webhook
+import pytest
+from standardwebhooks import Webhook, WebhookVerificationError
 
 from carteiro.entregador import Entregador
+from carteiro.limpeza import limpar
 
 
 async def preparar(api, url, tipos=()):
@@ -73,6 +75,54 @@ async def test_desiste_no_limite_e_aceita_reenvio(api, entregador, destino):
     assert (await api.post(f"/api/entregas/{entrega['id']}/reenviar")).status_code == 409
 
 
+async def test_reenvia_de_uma_vez_so_as_falhas_do_destino(api, entregador, destino):
+    cadastro, _ = await preparar(api, destino.url)
+    await api.post("/api/destinos", json={"nome": "Outro", "url": destino.url})
+    await api.post("/api/eventos", json={"tipo": "teste", "dados": {}})
+    destino.respostas = ["410 Gone"] * 3
+    await rodada(entregador)
+    assert [d["falhas"] for d in (await api.get("/api/destinos")).json()] == [2, 1]
+
+    resposta = await api.post(f"/api/destinos/{cadastro['id']}/reenviar")
+    assert resposta.json() == {"entregas": 2}
+    assert await rodada(entregador) == 2
+    assert [d["falhas"] for d in (await api.get("/api/destinos")).json()] == [0, 1]
+
+
+async def test_troca_de_segredo_aceita_o_anterior_por_um_tempo(api, pool, entregador, destino):
+    antigo, _ = await preparar(api, destino.url)
+    novo = (await api.post(f"/api/destinos/{antigo['id']}/segredo")).json()
+    assert novo["segredo"] != antigo["segredo"]
+
+    await rodada(entregador)
+    cabecalhos, corpo = destino.recebidas[0]
+    for cadastro in (antigo, novo):
+        Webhook(cadastro["segredo"]).verify(corpo, cabecalhos)
+
+    async with pool.connection() as con:
+        await con.execute("update destinos set segredo_anterior_ate = now()")
+    await api.post("/api/eventos", json={"tipo": "teste", "dados": {}})
+    await rodada(entregador)
+    cabecalhos, corpo = destino.recebidas[1]
+    Webhook(novo["segredo"]).verify(corpo, cabecalhos)
+    with pytest.raises(WebhookVerificationError):
+        Webhook(antigo["segredo"]).verify(corpo, cabecalhos)
+
+
+async def test_limpeza_apaga_so_o_que_e_antigo_e_terminou(api, pool, entregador, destino):
+    await preparar(api, destino.url)  # antigo e entregue: sai
+    await rodada(entregador)
+    await api.post("/api/eventos", json={"tipo": "na.fila", "dados": {}})
+    async with pool.connection() as con:
+        await con.execute("update eventos set criado_em = now() - interval '31 days'")
+    await api.post("/api/eventos", json={"tipo": "recente", "dados": {}})
+
+    assert await limpar(pool, 30) == 1
+    assert await limpar(pool, 30) == 0
+    restantes = {e["tipo"] for e in (await api.get("/api/entregas")).json()}
+    assert restantes == {"na.fila", "recente"}
+
+
 async def test_410_encerra_na_hora(api, entregador, destino):
     destino.respostas = ["410 Gone"]
     await preparar(api, destino.url)
@@ -81,7 +131,7 @@ async def test_410_encerra_na_hora(api, entregador, destino):
     assert (entrega["situacao"], entrega["tentativas"]) == ("falhou", 1)
 
 
-async def test_registra_demora_e_conexao_recusada(api, entregador, destino):
+async def test_registra_demora_e_conexao_recusada(api, pool, config, entregador, destino):
     destino.atraso = 1
     await preparar(api, destino.url)
     await api.post("/api/destinos", json={"nome": "Fechado", "url": "http://127.0.0.1:1/"})
@@ -89,7 +139,9 @@ async def test_registra_demora_e_conexao_recusada(api, entregador, destino):
     assert (await unica_entrega(api))["ultimo_problema"] == "Sem resposta em 0.5 s"
 
     await api.post("/api/eventos", json={"tipo": "teste", "dados": {}})
-    await rodada(entregador)
+    # O Windows leva uns 2 s para avisar que a conexão foi recusada.
+    destino.atraso, config.tempo_limite_s = 0, 5
+    await rodada(Entregador(pool, config))
     problemas = {
         e["destino"]: e["ultimo_problema"] for e in (await api.get("/api/entregas")).json()
     }

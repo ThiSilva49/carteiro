@@ -17,6 +17,7 @@ from .modelos import (
     MudancaDestino,
     NovoDestino,
     NovoEvento,
+    ReenvioEmLote,
     Resumo,
     Situacao,
     aponta_para_ip_interno,
@@ -66,7 +67,14 @@ async def criar_destino(novo: NovoDestino, pool: Pool, config: Configuracao) -> 
 @rotas.get("/destinos", tags=["Destinos"])
 async def listar_destinos(pool: Pool) -> list[Destino]:
     async with pool.connection() as con:
-        cursor = await con.execute("select * from destinos order by criado_em, nome")
+        cursor = await con.execute(
+            """
+            select d.*, (
+              select count(*) from entregas e where e.destino_id = d.id and e.situacao = 'falhou'
+            ) as falhas
+            from destinos d order by d.criado_em, d.nome
+            """
+        )
         return await cursor.fetchall()
 
 
@@ -81,6 +89,40 @@ async def mudar_destino(id: UUID, mudanca: MudancaDestino, pool: Pool) -> Destin
     if destino is None:
         raise HTTPException(404, "Destino não encontrado")
     return destino
+
+
+@rotas.post("/destinos/{id}/segredo", tags=["Destinos"])
+async def trocar_segredo(id: UUID, pool: Pool) -> DestinoCriado:
+    """Gera outro segredo. Por 24 horas as entregas saem assinadas com o novo e com o
+    anterior, para quem recebe trocar sem recusar nenhuma."""
+    async with pool.connection() as con:
+        cursor = await con.execute(
+            """
+            update destinos
+            set segredo = %s, segredo_anterior = segredo,
+                segredo_anterior_ate = now() + interval '24 hours'
+            where id = %s returning *
+            """,
+            (gerar_segredo(), id),
+        )
+        destino = await cursor.fetchone()
+    if destino is None:
+        raise HTTPException(404, "Destino não encontrado")
+    return destino
+
+
+@rotas.post("/destinos/{id}/reenviar", status_code=202, tags=["Destinos"])
+async def reenviar_falhas(id: UUID, pool: Pool) -> ReenvioEmLote:
+    """Dá mais uma tentativa a tudo o que falhou neste destino, útil depois de uma queda."""
+    async with pool.connection() as con:
+        cursor = await con.execute(
+            """
+            update entregas set situacao = 'pendente', proxima_em = now(), concluida_em = null
+            where destino_id = %s and situacao = 'falhou'
+            """,
+            (id,),
+        )
+    return ReenvioEmLote(entregas=cursor.rowcount)
 
 
 @rotas.post(

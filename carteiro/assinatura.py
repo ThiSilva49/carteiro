@@ -23,9 +23,12 @@ def assinar(segredo: str, id_mensagem: str, momento: int, corpo: str) -> str:
     return "v1," + base64.b64encode(resumo).decode()
 
 
-def cabecalhos(segredo: str, id_mensagem: str, momento: int, corpo: str) -> dict[str, str]:
+def cabecalhos(segredos: list[str], id_mensagem: str, momento: int, corpo: str) -> dict[str, str]:
+    """Com mais de um segredo, vai uma assinatura de cada: basta uma conferir."""
     return {
         "webhook-id": id_mensagem,
         "webhook-timestamp": str(momento),
-        "webhook-signature": assinar(segredo, id_mensagem, momento, corpo),
+        "webhook-signature": " ".join(
+            assinar(segredo, id_mensagem, momento, corpo) for segredo in segredos
+        ),
     }

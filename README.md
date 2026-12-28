@@ -15,7 +15,10 @@ Avisar outro sistema parece ser só um `POST`. Mas e se ele estiver fora do ar? 
 - **Novas tentativas com espera crescente**: 10 s, 30 s, 90 s e assim por diante, por cerca de 3 horas (8 tentativas).
 - **Assinatura HMAC** no formato [Standard Webhooks](https://www.standardwebhooks.com), para o destino conferir a origem.
 - **Idempotência**: publicar duas vezes com a mesma `Idempotency-Key` cria um evento só.
-- **Filtro por tipo**, pausa de destino e reenvio manual do que falhou.
+- **Reenvio em lote**: quando um destino volta de uma queda, um clique reenvia tudo o que falhou nele.
+- **Troca de segredo sem parar**: por 24 horas as entregas saem assinadas com o novo e com o anterior.
+- **Limpeza automática** dos eventos concluídos há mais de 30 dias.
+- **Filtro por tipo** e pausa de destino.
 - **Painel** com o histórico de cada tentativa: resposta, erro e duração.
 - **Proteção contra SSRF**: não envia para endereços da rede interna.
 
@@ -81,7 +84,7 @@ from standardwebhooks import Webhook
 evento = Webhook("whsec_...").verify(corpo, cabecalhos)  # levanta erro se não conferir
 ```
 
-O segredo aparece uma única vez, no cadastro do destino. Há bibliotecas do mesmo padrão para outras linguagens, como JavaScript, Java e Go.
+O segredo aparece uma única vez, no cadastro do destino ou na troca. Há bibliotecas do mesmo padrão para outras linguagens, como JavaScript, Java e Go.
 
 ## API
 
@@ -90,6 +93,8 @@ O segredo aparece uma única vez, no cadastro do destino. Há bibliotecas do mes
 | POST | `/api/destinos` | Cadastra um destino e devolve o segredo |
 | GET | `/api/destinos` | Lista os destinos |
 | PATCH | `/api/destinos/{id}` | Pausa ou reativa |
+| POST | `/api/destinos/{id}/segredo` | Troca o segredo; o anterior vale por mais 24 horas |
+| POST | `/api/destinos/{id}/reenviar` | Reenvia tudo o que falhou no destino |
 | POST | `/api/eventos` | Publica um evento |
 | GET | `/api/entregas?situacao=falhou` | Lista as entregas |
 | GET | `/api/entregas/{id}` | Dados e histórico de tentativas |
@@ -107,6 +112,7 @@ O segredo aparece uma única vez, no cadastro do destino. Há bibliotecas do mes
 | `CARTEIRO_ESPERA_BASE_S` | 10 | Primeira espera; triplica a cada falha |
 | `CARTEIRO_TEMPO_LIMITE_S` | 10 | Tempo máximo de cada envio |
 | `CARTEIRO_SIMULTANEAS` | 20 | Envios ao mesmo tempo por instância |
+| `CARTEIRO_GUARDAR_DIAS` | 30 | Apaga eventos concluídos mais antigos; 0 guarda para sempre |
 | `CARTEIRO_PERMITIR_REDE_INTERNA` | false | Só para desenvolvimento |
 | `CARTEIRO_DEMO` | false | Liga os destinos de exemplo |
 
@@ -127,7 +133,7 @@ pytest
 
 - Há uma única chave de API, sem separação por cliente.
 - Os segredos ficam em texto no banco, porque são necessários para assinar. Em produção, vale cifrá-los.
-- Eventos antigos não são apagados automaticamente.
+- A `Idempotency-Key` é esquecida junto com o evento, na limpeza.
 - A ordem de chegada não é garantida: um evento que falhou chega depois dos seguintes.
 
 ## Tecnologias

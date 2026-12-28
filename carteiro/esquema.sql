@@ -8,6 +8,10 @@ create table if not exists destinos (
   criado_em  timestamptz not null default now()
 );
 
+-- Na troca de segredo, o anterior continua assinando por um tempo.
+alter table destinos add column if not exists segredo_anterior text;
+alter table destinos add column if not exists segredo_anterior_ate timestamptz;
+
 create table if not exists eventos (
   id                 uuid primary key,
   tipo               text not null,
@@ -31,6 +35,8 @@ create table if not exists entregas (
 );
 
 create index if not exists entregas_fila on entregas (proxima_em) where situacao = 'pendente';
+create index if not exists entregas_falhas on entregas (destino_id) where situacao = 'falhou';
+create index if not exists eventos_antigos on eventos (criado_em);
 create index if not exists entregas_recentes on entregas (criado_em desc);
 
 create table if not exists tentativas (

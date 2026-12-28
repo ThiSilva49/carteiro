@@ -6,8 +6,16 @@ from standardwebhooks import Webhook
 
 from carteiro import rede
 from carteiro.assinatura import assinar, gerar_segredo
+from carteiro.config import Config
 from carteiro.espera import calcular_espera
 from carteiro.rede import DestinoBloqueado, TransporteSeguro, ip_publico
+
+
+def test_configuracao_perigosa_nao_sobe():
+    with pytest.raises(ValueError, match="chave_api"):
+        Config(_env_file=None, banco="x", chave_api="")
+    with pytest.raises(ValueError, match="reserva_s"):
+        Config(_env_file=None, banco="x", chave_api="x", reserva_s=5, tempo_limite_s=10)
 
 
 def test_assinatura_bate_com_a_biblioteca_oficial():
